@@ -87,12 +87,19 @@ test('provider transfer has its own authenticated administration page after blac
   assert.equal(response.status, 200);
   assert.match(response.headers.get('content-security-policy'), /frame-ancestors 'self'/);
   const html = await response.text();
-  assert.match(html, /href="\/web-login\/blacklist">IP Blacklist<\/a><a href="\/web-login\/transfer">Import \/ Export JSON/);
+  assert.match(html, /href="\/web-login\/providers"[\s\S]*?href="\/web-login\/general">General Settings<\/a>[\s\S]*?href="\/web-login\/changelog">Changelog<\/a>/);
+  assert.match(html, /id="general-tabs"[\s\S]*data-general-tab="password"[\s\S]*data-general-tab="blacklist"[\s\S]*data-general-tab="transfer"/);
   assert.match(html, /<section id="transfer-page" hidden>[\s\S]*id="provider-backup"/);
+  assert.match(html, /<section id="changelog-page" hidden>[\s\S]*id="changelog-source"/);
   assert(!html.slice(html.indexOf('<section id="providers-page"'), html.indexOf('<section id="transfer-page"')).includes('id="provider-backup"'));
   assert.match(html, /id="provider-import-sample"/);
   const scriptResponse = await fetch(f.origin + '/web-login/settings-hook.js', { headers: { cookie: f.cookie } });
-  assert.match(await scriptResponse.text(), /\['blacklist', 'IP Blacklist'\], \['transfer', 'Import \/ Export JSON'\]/);
+  const script = await scriptResponse.text();
+  assert.match(script, /\['providers', 'Nhà cung cấp tùy chỉnh'\], \['general', 'General Settings'\][\s\S]*\['changelog', 'Changelog'\]/);
+  assert(script.indexOf("['providers'") < script.indexOf("['general'"));
+  assert(script.indexOf("['changelog'") > script.indexOf("['opencode'"));
+  const itemsLine = script.slice(script.indexOf('const items ='), script.indexOf('\n', script.indexOf('const items =')));
+  for (const page of ['password', 'blacklist', 'transfer']) assert(!itemsLine.includes(`['${page}'`));
 });
 
 test('provider transfer HTTP forwards explicit export secret consent and import keys with exact operation payloads', async t => {

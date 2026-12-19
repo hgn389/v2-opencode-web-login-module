@@ -5,13 +5,33 @@ import { modelPreferenceKey, readModelPreferences, modelVisible, saveModelVisibi
   'use strict';
   if (window.parent !== window && window.frameElement?.closest('.web-login-dialog')) document.documentElement.dataset.embedded = 'true';
   const notice = document.querySelector('#notice');
-  const passwordPage = location.pathname.endsWith('/password');
+  const generalPage = location.pathname.endsWith('/general');
+  const changelogPage = location.pathname.endsWith('/changelog');
   const nativePage = location.pathname.endsWith('/opencode');
-   const transferPage = location.pathname.endsWith('/transfer');
-   const providersPage = location.pathname.endsWith('/providers') || transferPage;
-  const blacklistPage = location.pathname.endsWith('/blacklist');
-   document.querySelector(transferPage ? '#transfer-page' : blacklistPage ? '#blacklist-page' : passwordPage ? '#password-page' : nativePage ? '#opencode-page' : providersPage ? '#providers-page' : '#updates-page').hidden = false;
-   i18n.text(document.querySelector('title'), () => (transferPage ? 'Import / Export JSON' : blacklistPage ? 'IP Blacklist' : i18n.t(passwordPage ? 'Đổi mật khẩu' : nativePage ? 'Update & Downgrade' : providersPage ? 'Nhà cung cấp tùy chỉnh' : 'Cập nhật Web Login Module')) + ' · OpenCode');
+  const generalTabNames = ['password', 'blacklist', 'transfer'];
+  const requestedGeneralTab = generalPage ? new URLSearchParams(location.search).get('tab') : '';
+  let generalTab = generalTabNames.includes(requestedGeneralTab) ? requestedGeneralTab : 'password';
+  let passwordPage = location.pathname.endsWith('/password') || generalPage && generalTab === 'password';
+  let blacklistPage = location.pathname.endsWith('/blacklist') || generalPage && generalTab === 'blacklist';
+  let transferPage = location.pathname.endsWith('/transfer') || generalPage && generalTab === 'transfer';
+  let providersPage = location.pathname.endsWith('/providers') || transferPage;
+  const generalTabs = document.querySelector('#general-tabs');
+  const generalTabButtons = [...document.querySelectorAll('#general-tabs [data-general-tab]')];
+  const sections = ['password-page', 'blacklist-page', 'transfer-page', 'providers-page', 'updates-page', 'opencode-page', 'changelog-page'];
+  function showPage() {
+    const target = generalPage ? `#${generalTab}-page` : passwordPage ? '#password-page' : blacklistPage ? '#blacklist-page' : transferPage ? '#transfer-page' : nativePage ? '#opencode-page' : changelogPage ? '#changelog-page' : providersPage ? '#providers-page' : '#updates-page';
+    for (const id of sections) document.getElementById(id).hidden = `#${id}` !== target;
+    if (generalTabs) {
+      generalTabs.hidden = !generalPage;
+      for (const button of generalTabButtons) {
+        const selected = button.dataset.generalTab === generalTab;
+        button.setAttribute('aria-selected', String(selected));
+        button.tabIndex = selected ? 0 : -1;
+      }
+    }
+    i18n.text(document.querySelector('title'), () => (generalPage ? 'General Settings' : blacklistPage ? 'IP Blacklist' : transferPage ? 'Import / Export JSON' : i18n.t(passwordPage ? 'Đổi mật khẩu' : nativePage ? 'Update & Downgrade' : providersPage ? 'Nhà cung cấp tùy chỉnh' : changelogPage ? 'Changelog' : 'Cập nhật Web Login Module')) + ' · OpenCode');
+  }
+  showPage();
   document.querySelectorAll('form button, #check-update, #native-check').forEach(button => { button.disabled = true; });
   let csrf, busy = false, available = false, timer, reconnecting = false, watchingJob = false, nativeInfo, nativeLocked;
   let blacklistPageNumber = 1, blacklistTotal = 0, blacklistPageSize = 50, blacklistLoading = false, blacklistRefreshPending = false, blacklistSearchTimer;
@@ -29,6 +49,71 @@ import { modelPreferenceKey, readModelPreferences, modelVisible, saveModelVisibi
   let selectedProviderId = '', editorTrigger;
   const maximumProviderModels = 2000;
   const modelRows = () => [...document.querySelectorAll('.provider-model-row')];
+  function selectGeneralTab(tab) {
+    if (!generalPage || !generalTabNames.includes(tab) || tab === generalTab || busy || watchingJob || providerImportPending || providerPendingId !== undefined) return;
+    generalTab = tab;
+    passwordPage = tab === 'password';
+    blacklistPage = tab === 'blacklist';
+    transferPage = tab === 'transfer';
+    providersPage = transferPage;
+    const url = new URL(location.href);
+    if (tab === 'password') url.searchParams.delete('tab'); else url.searchParams.set('tab', tab);
+    history.replaceState(null, '', url);
+    showPage();
+    refreshWithRetry();
+  }
+  for (const button of generalTabButtons) button.addEventListener('click', () => selectGeneralTab(button.dataset.generalTab));
+  function appendChangelogInline(parent, text) {
+    const pattern = /(`[^`]+`|\*\*[^*]+\*\*|\[[^\]]+\]\(https?:\/\/[^)\s]+\))/g;
+    let offset = 0;
+    for (const match of text.matchAll(pattern)) {
+      if (match.index > offset) parent.append(text.slice(offset, match.index));
+      const token = match[0];
+      if (token.startsWith('`')) { const code = document.createElement('code'); code.textContent = token.slice(1, -1); parent.append(code); }
+      else if (token.startsWith('**')) { const strong = document.createElement('strong'); strong.textContent = token.slice(2, -2); parent.append(strong); }
+      else {
+        const [, label, href] = /^\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)$/.exec(token);
+        const link = document.createElement('a'); link.href = href; link.target = '_blank'; link.rel = 'noopener noreferrer'; link.textContent = label; parent.append(link);
+      }
+      offset = match.index + token.length;
+    }
+    if (offset < text.length) parent.append(text.slice(offset));
+  }
+  function renderChangelog() {
+    const source = document.querySelector('#changelog-source')?.textContent || '';
+    const root = document.querySelector('#changelog-content');
+    if (!root) return;
+    root.replaceChildren();
+    let list, listType, paragraph;
+    const flush = () => { list = undefined; listType = ''; paragraph = undefined; };
+    for (const raw of source.replace(/\r\n?/g, '\n').split('\n')) {
+      const line = raw.trimEnd();
+      if (!line.trim()) { flush(); continue; }
+      const heading = /^(#{1,6})\s+(.*)$/.exec(line);
+      if (heading) {
+        flush();
+        const element = document.createElement(`h${heading[1].length}`);
+        appendChangelogInline(element, heading[2]);
+        root.append(element);
+        continue;
+      }
+      if (/^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/.test(line)) { flush(); root.append(document.createElement('hr')); continue; }
+      const bullet = /^\s*[-*+]\s+(.*)$/.exec(line), numbered = /^\s*\d+[.)]\s+(.*)$/.exec(line);
+      if (bullet || numbered) {
+        paragraph = undefined;
+        const type = bullet ? 'ul' : 'ol';
+        if (!list || listType !== type) { list = document.createElement(type); listType = type; root.append(list); }
+        const item = document.createElement('li');
+        appendChangelogInline(item, (bullet || numbered)[1]);
+        list.append(item);
+        continue;
+      }
+      list = undefined; listType = '';
+      if (!paragraph) { paragraph = document.createElement('p'); root.append(paragraph); }
+      else paragraph.append(' ');
+      appendChangelogInline(paragraph, line.trim());
+    }
+  }
   let toastTimer, autoScanTimer, connectionVersion = 0, scannedVersion = -1, automaticScanning = false;
   const message = text => {
     clearTimeout(toastTimer);
@@ -775,6 +860,7 @@ import { modelPreferenceKey, readModelPreferences, modelVisible, saveModelVisibi
     if (event.key === 'Escape' && providerEditor.open) { event.preventDefault(); event.stopPropagation(); closeProviderEditor(); return; }
     if (event.key === 'Escape' && window.parent !== window) window.parent.postMessage({ type: 'web-login-close' }, location.origin);
   });
+  if (changelogPage) renderChangelog();
   if (providersPage) lockProvider();
   refreshWithRetry();
 })();

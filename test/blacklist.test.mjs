@@ -309,7 +309,7 @@ test('blacklist unblock refuses a revoked backend credential and revokes the loc
 
 test('embedded admin HTML includes its initial-paint marker server-side and standalone HTML does not', async t => {
   const f = await fixture(t);
-  for (const page of ['blacklist', 'password', 'updates', 'opencode', 'providers']) {
+  for (const page of ['blacklist', 'password', 'updates', 'opencode', 'providers', 'general', 'changelog']) {
     const embedded = await f.request(page + '?embedded=1');
     assert.equal(embedded.status, 200);
     assert.match(embedded.headers.get('content-type'), /text\/html/);

@@ -221,6 +221,9 @@ test('web admin protects session, origin and CSRF; password rotation revokes all
     const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
     assert(panelBody.includes(`OpenCode Web Login · v${version}`));
     assert(!panelBody.includes('{{VERSION}}'));
+    assert(panelBody.includes('id="changelog-source"'));
+    assert(panelBody.includes('Compatible with OpenCode v2.6.3'));
+    assert(!panelBody.includes('{{CHANGELOG}}'));
     assert.equal((await request('/web-login/admin-ui.js')).status, 200);
     const visibilityAsset = await request('/web-login/model-visibility.mjs');
     assert.equal(visibilityAsset.status, 200); assert(visibilityAsset.headers.get('content-type').includes('javascript'));

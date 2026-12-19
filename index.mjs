@@ -36,7 +36,8 @@ export function createLoginServer(options = {}) {
   const { version: moduleVersion } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
   const loginScript = readFileSync(new URL('./login-client.js', import.meta.url), 'utf8');
   const localeAssets = new Map(['i18n-client.js', 'i18n-core.mjs'].map(file => ['/login/' + file, readFileSync(new URL(file, import.meta.url), 'utf8')]));
-  const adminPage = readFileSync(new URL('./admin.html', import.meta.url), 'utf8').replaceAll('{{VERSION}}', escapeHtml(moduleVersion));
+  const changelog = readFileSync(new URL('./Changelog.md', import.meta.url), 'utf8');
+  const adminPage = readFileSync(new URL('./admin.html', import.meta.url), 'utf8').replaceAll('{{VERSION}}', escapeHtml(moduleVersion)).replace('{{CHANGELOG}}', escapeHtml(changelog));
   const adminAssets = new Map(['admin-ui.js', 'model-visibility.mjs', 'settings-hook.js', 'settings-hook.css'].map(file => [file, readFileSync(new URL(file, import.meta.url), 'utf8')]));
   const state = new SecurityStore(config.statePath);
   const shutdown = new AbortController();
@@ -371,7 +372,7 @@ export function createLoginServer(options = {}) {
       res.writeHead(200, { ...responseHeaders(ctx), 'content-type': url.pathname.endsWith('.css') ? 'text/css; charset=utf-8' : 'text/javascript; charset=utf-8' });
       res.end(req.method === 'HEAD' ? undefined : asset); return;
     }
-    if (['/web-login/password', '/web-login/updates', '/web-login/opencode', '/web-login/providers', '/web-login/blacklist', '/web-login/transfer'].includes(url.pathname) && ['GET', 'HEAD'].includes(req.method)) {
+    if (['/web-login/general', '/web-login/password', '/web-login/updates', '/web-login/opencode', '/web-login/providers', '/web-login/blacklist', '/web-login/transfer', '/web-login/changelog'].includes(url.pathname) && ['GET', 'HEAD'].includes(req.method)) {
       res.writeHead(200, { ...responseHeaders(ctx), 'x-frame-options': 'SAMEORIGIN', 'content-type': 'text/html; charset=utf-8',
         'content-security-policy': "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'self'; base-uri 'none'" });
       const html = url.searchParams.get('embedded') === '1' ? adminPage.replace('data-web-login-page', 'data-web-login-page data-embedded') : adminPage;

@@ -3,11 +3,11 @@
 A standalone login and security gateway in front of OpenCode. It connects to the OpenCode HTTP API without modifying OpenCode's source files. The systemd installer also enables a separate privileged administration service.
 
 Repository: [hgn389/v2-opencode-web-login-module](https://github.com/hgn389/v2-opencode-web-login-module).
-Current package version: **2.0.5**.
+Current package version: **2.6.3**.
 
-Version 2.0.5 adds the built-in OpenCode model catalog to Show in model selector, with individual and provider-group switches. Built-in providers are not editable or included in custom-provider exports. Catalog availability errors leave custom-provider management available.
+Version 2.6.3 is compatible with OpenCode **v2.6.3**. It integrates the module navigation into the native OpenCode Settings screen beside About, with the floating launcher kept as a fallback. The settings dialog width is responsive up to 1200px, Custom provider is first, Change password, IP Blacklist and Import / Export JSON are grouped under General Settings, and a Changelog tab renders `Changelog.md`.
 
-The dependency-permission and clean-archive installer fixes from 2.0.4 are included. Existing installations on 2.0.1 can update directly to 2.0.5.
+The built-in OpenCode model catalog and the dependency-permission and clean-archive installer fixes from earlier releases are included. Existing installations can update to 2.6.3.
 
 ## Features
 
@@ -147,12 +147,14 @@ After logging in, use the Web Login Module settings entries or these exact gatew
 
 | Route | Purpose |
 | --- | --- |
-| `/web-login/password` | Rotate the OpenCode password; all sessions are revoked |
+| `/web-login/providers` | OpenCode v2 custom providers and model visibility |
+| `/web-login/general` | General Settings: password, IP blacklist and JSON transfer tabs |
 | `/web-login/updates` | Module update checks, channel and automatic-update preferences |
 | `/web-login/opencode` | Manual OpenCode update or downgrade |
-| `/web-login/providers` | OpenCode v2 custom providers and model visibility |
-| `/web-login/blacklist` | Review blocked sign-in addresses and unblock selected entries |
-| `/web-login/transfer` | Import/export provider JSON and download a sample |
+| `/web-login/changelog` | Changelog rendered from `Changelog.md` |
+| `/web-login/password` | Direct route: rotate the OpenCode password; all sessions are revoked |
+| `/web-login/blacklist` | Direct route: review blocked sign-in addresses and unblock selected entries |
+| `/web-login/transfer` | Direct route: import/export provider JSON and download a sample |
 
 Administration requires the managed systemd installation, an active session accepted by OpenCode, origin/CSRF validation and confirmation for disruptive changes. It does not ask for the current password again. Save work before restarting or updating services. Passwords must be 16 to 128 characters. Standalone/library use does not gain privileged administration automatically.
 
@@ -164,7 +166,7 @@ Custom provider discovery sends a Bearer key only to the configured endpoint, do
 
 The provider editor supports deleting selected models and switching visibility for selected models in bulk. The visibility list also has a switch for each provider and uses page scrolling rather than a nested scrolling area.
 
-The Import / Export JSON tab follows IP Blacklist. Exports omit API keys unless explicitly included; JSON containing keys is a plaintext secret and must be kept private. Imports add new provider IDs without overwriting existing ones. Download the sample JSON for the expected structure, then replace its example provider and model values before importing.
+The Import / Export JSON tab is available inside General Settings. Exports omit API keys unless explicitly included; JSON containing keys is a plaintext secret and must be kept private. Imports add new provider IDs without overwriting existing ones. Download the sample JSON for the expected structure, then replace its example provider and model values before importing.
 
 ## Security And Operations
 
@@ -210,19 +212,19 @@ git diff --check
 The packaging command runs `npm pack --ignore-scripts`, validates the entire archive through the real updater (including exact runtime manifest, package identity and dependency locks), then writes:
 
 ```text
-v2-opencode-web-login-module-2.0.5.tgz
-v2-opencode-web-login-module-2.0.5.tgz.sha256
+v2-opencode-web-login-module-2.6.3.tgz
+v2-opencode-web-login-module-2.6.3.tgz.sha256
 ```
 
-Only files in the updater allowlist may appear. Tests, packaging scripts, repository metadata and operational state are excluded. The README, font and existing license notices remain included. Dependencies are fetched from npm at installation, not bundled from local `node_modules`.
+Only files in the updater allowlist may appear. Tests, packaging scripts, repository metadata and operational state are excluded. The README, Changelog, font and existing license notices remain included. Dependencies are fetched from npm at installation, not bundled from local `node_modules`.
 
 Publication is a separate, explicitly authorized step: create a matching version tag/release, mark beta versions as prereleases, attach the validated archive and checksum, and verify GitHub reports the exact asset URL, size and `sha256:` digest matching the local checksum. A sidecar alone cannot satisfy the web updater. No commit, push, tag, npm publication or GitHub Release is performed by the packaging command.
 
 After an authorized release exists, users can download both attachments from the repository's release page and verify before installation:
 
 ```sh
-sha256sum --check v2-opencode-web-login-module-2.0.5.tgz.sha256
-sudo npm install -g --ignore-scripts ./v2-opencode-web-login-module-2.0.5.tgz
+sha256sum --check v2-opencode-web-login-module-2.6.3.tgz.sha256
+sudo npm install -g --ignore-scripts ./v2-opencode-web-login-module-2.6.3.tgz
 opencode-web-login --help
 ```
 
