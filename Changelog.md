@@ -1,5 +1,17 @@
 # Changelog
 
+## v2.6.5
+
+- Preserve untouched input declarations and avoid inserting text output while editing model inputs.
+- Allow unchecking Text for non-text models; validate at least one selected input before submission.
+- Support empty output capability lists in provider backups.
+
+## v2.6.4
+
+- Added per-model Text, Image, Audio, Video and PDF input checkboxes; new manual and discovered models select all five by default.
+- Use native OpenCode v2 `capabilities.input` and `capabilities.output`, preserving other capability settings during edits.
+- Retain input/output declarations in provider imports and exports, with strict validation and support for older backups without capability fields.
+
 ## v2.6.3
 
 Compatible with OpenCode v2.6.3.

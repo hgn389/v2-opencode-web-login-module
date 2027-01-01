@@ -23,10 +23,26 @@ export function validateCustomProvider(value) {
   const models = value.models.map(model => {
     if (!record(model) || !validModelID(model.id) || ids.has(model.id)) throw providerFailure(422, 'Model ID không hợp lệ hoặc bị trùng.');
     if (model.name !== undefined && model.name !== '' && !providerText(model.name, 128)) throw providerFailure(422, 'Tên hiển thị model không hợp lệ.');
-    ids.add(model.id); return { id: model.id, name: model.name || model.id };
+    ids.add(model.id); return { id: model.id, name: model.name || model.id, ...modelCapabilities(model) };
   });
   const { allowPrivate, ...savedConnection } = connection;
   return { id: value.id, name: value.name, ...savedConnection, models };
+}
+
+const inputTypes = ['text', 'image', 'audio', 'video', 'pdf'];
+function modelCapabilities(model) {
+  if (model.capabilities === undefined) return {};
+  if (!record(model.capabilities) || Object.keys(model.capabilities).some(key => !['input', 'output'].includes(key))) throw providerFailure(422, 'Invalid model capabilities.');
+  const capabilities = {};
+  for (const [direction, values] of Object.entries(model.capabilities)) {
+    if (!Array.isArray(values) || direction === 'input' && !values.length || values.length > inputTypes.length || new Set(values).size !== values.length || values.some(value => !inputTypes.includes(value))) throw providerFailure(422, 'Invalid model input/output types.');
+    capabilities[direction] = [...values];
+  }
+  return { capabilities };
+}
+function publicModelCapabilities(model) {
+  const capabilities = model?.capabilities;
+  return capabilities ? modelCapabilities({ capabilities: Object.fromEntries(['input', 'output'].filter(key => capabilities[key] !== undefined).map(key => [key, capabilities[key]])) }) : {};
 }
 
 function validateProviderImport(providers) {
@@ -34,7 +50,7 @@ function validateProviderImport(providers) {
   const ids = new Set(); let models = 0;
   return providers.map(value => {
     if (!record(value) || Object.keys(value).some(key => !['id', 'name', 'baseURL', 'models', 'allowHttp', 'apiKey'].includes(key)) || typeof value.allowHttp !== 'boolean' || value.apiKey !== undefined && typeof value.apiKey !== 'string') throw providerFailure(422, 'Import accepts only id, name, baseURL, models, boolean allowHttp and optional apiKey.');
-    if (!Array.isArray(value.models) || value.models.some(model => !record(model) || Object.keys(model).some(key => !['id', 'name'].includes(key)))) throw providerFailure(422, 'Imported models accept only id and name.');
+    if (!Array.isArray(value.models) || value.models.some(model => !record(model) || Object.keys(model).some(key => !['id', 'name', 'capabilities'].includes(key)))) throw providerFailure(422, 'Imported models accept only id, name and input/output capabilities.');
     const { id, name, baseURL, models: validatedModels, allowHttp, apiKey } = validateCustomProvider(value);
     models += validatedModels.length;
     if (ids.has(id)) throw providerFailure(422, 'Duplicate imported provider ID.');
@@ -120,7 +136,7 @@ function providerFileUnlocked(context, request) {
     editable: provider?.package === providerPackage && Object.keys(provider.models || {}).length <= maximumProviderModels && (provider?.settings?.baseURL === undefined || safeEndpoint(provider.settings.baseURL)) && validProviderID(id),
     baseURL: safeEndpoint(provider?.settings?.baseURL) ? provider.settings.baseURL : '',
     hasKey: Boolean(provider?.settings?.apiKey || provider?.env?.length || Object.keys(provider?.headers || {}).some(credentialHeader)),
-    models: Object.entries(provider?.models || {}).slice(0, maximumProviderModels).map(([id, model]) => ({ id, name: typeof model?.name === 'string' ? model.name : id })),
+    models: Object.entries(provider?.models || {}).slice(0, maximumProviderModels).map(([id, model]) => ({ id, name: typeof model?.name === 'string' ? model.name : id, ...publicModelCapabilities(model) })),
   })) });
   if (request.action === 'read') return summary();
   if (request.action === 'export') {
@@ -146,7 +162,7 @@ function providerFileUnlocked(context, request) {
         }
       }
       return { id, name: provider.name || id, baseURL: provider.settings?.baseURL, allowHttp: provider.settings?.baseURL?.startsWith('http:') === true,
-        models: Object.entries(provider.models).map(([id, model]) => ({ id, name: model?.name || id })), ...(apiKey ? { apiKey } : {}) };
+        models: Object.entries(provider.models).map(([id, model]) => ({ id, name: model?.name || id, ...publicModelCapabilities(model) })), ...(apiKey ? { apiKey } : {}) };
     });
     const validated = providers.length ? validateProviderImport(providers) : [];
     if (revision(providerSource(context, true).text) !== revision(text)) throw providerFailure(409, 'Configuration changed during export.');
@@ -190,12 +206,12 @@ function providerFileUnlocked(context, request) {
   const relatedKey = previousKey && dirname(previousKey) === secretDirectory && keyPattern.test(previousKey.slice(secretDirectory.length + 1)) ? previousKey : undefined;
   const changes = [];
    if (imported) {
-     for (const provider of imported) changes.push([['providers', provider.id], { name: provider.name, package: providerPackage, settings: { baseURL: provider.baseURL, ...(newKeys.has(provider.id) ? { apiKey: `{file:${newKeys.get(provider.id).file}}` } : {}) }, models: Object.fromEntries(provider.models.map(model => [model.id, { name: model.name }])) }]);
+      for (const provider of imported) changes.push([['providers', provider.id], { name: provider.name, package: providerPackage, settings: { baseURL: provider.baseURL, ...(newKeys.has(provider.id) ? { apiKey: `{file:${newKeys.get(provider.id).file}}` } : {}) }, models: Object.fromEntries(provider.models.map(model => [model.id, { name: model.name, ...modelCapabilities(model) }])) }]);
    } else if (request.action === 'remove') changes.push([['providers', input.id], undefined]);
   else {
     if (!existing) changes.push([['providers', input.id], { name: input.name, package: providerPackage, settings: { baseURL: input.baseURL }, models: {} }]);
     changes.push([['providers', input.id, 'name'], input.name], [['providers', input.id, 'settings', 'baseURL'], input.baseURL]);
-    const models = Object.fromEntries(input.models.map(model => [model.id, { ...(existing?.models?.[model.id] || {}), name: model.name }]));
+    const models = Object.fromEntries(input.models.map(model => [model.id, { ...(existing?.models?.[model.id] || {}), name: model.name, ...(model.capabilities ? { capabilities: { ...existing?.models?.[model.id]?.capabilities, ...model.capabilities } } : {}) }]));
     changes.push([['providers', input.id, 'models'], models]);
     if (input.apiKey) changes.push([['providers', input.id, 'settings', 'apiKey'], `{file:${newKey}}`]);
     if (input.clearKey) changes.push([['providers', input.id, 'settings', 'apiKey'], undefined], [['providers', input.id, 'env'], []]);

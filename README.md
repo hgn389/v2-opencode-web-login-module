@@ -3,11 +3,15 @@
 A standalone login and security gateway in front of OpenCode. It connects to the OpenCode HTTP API without modifying OpenCode's source files. The systemd installer also enables a separate privileged administration service.
 
 Repository: [hgn389/v2-opencode-web-login-module](https://github.com/hgn389/v2-opencode-web-login-module).
-Current package version: **2.6.3**.
+Current package version: **2.6.5**.
+
+Version 2.6.5 preserves input declarations unless their checkboxes change, does not insert output declarations when editing inputs, and allows unchecking Text for non-text models. Select at least one input type. Empty output capability lists are supported in backups.
+
+Version 2.6.4 adds **Input types** checkboxes for each model: Text, Image, Audio, Video and PDF. New models added manually or discovered from `/models` select all five by default. Existing models display their saved declarations, falling back to OpenCode v2's text/image default when unset. Only enable types supported by the upstream model, API and adapter: these declarations do not implement media processing. The editor writes native `capabilities.input`, preserves output/tool/reasoning settings, and includes input/output declarations in provider backups. Older backups without capability fields remain supported.
 
 Version 2.6.3 is compatible with OpenCode **v2.6.3**. It integrates the module navigation into the native OpenCode Settings screen beside About, with the floating launcher kept as a fallback. The settings dialog width is responsive up to 1200px, Custom provider is first, Change password, IP Blacklist and Import / Export JSON are grouped under General Settings, and a Changelog tab renders `Changelog.md`.
 
-The built-in OpenCode model catalog and the dependency-permission and clean-archive installer fixes from earlier releases are included. Existing installations can update to 2.6.3.
+The built-in OpenCode model catalog and the dependency-permission and clean-archive installer fixes from earlier releases are included. Existing installations can update to 2.6.5.
 
 ## Features
 
@@ -212,8 +216,8 @@ git diff --check
 The packaging command runs `npm pack --ignore-scripts`, validates the entire archive through the real updater (including exact runtime manifest, package identity and dependency locks), then writes:
 
 ```text
-v2-opencode-web-login-module-2.6.3.tgz
-v2-opencode-web-login-module-2.6.3.tgz.sha256
+v2-opencode-web-login-module-2.6.5.tgz
+v2-opencode-web-login-module-2.6.5.tgz.sha256
 ```
 
 Only files in the updater allowlist may appear. Tests, packaging scripts, repository metadata and operational state are excluded. The README, Changelog, font and existing license notices remain included. Dependencies are fetched from npm at installation, not bundled from local `node_modules`.
@@ -223,8 +227,8 @@ Publication is a separate, explicitly authorized step: create a matching version
 After an authorized release exists, users can download both attachments from the repository's release page and verify before installation:
 
 ```sh
-sha256sum --check v2-opencode-web-login-module-2.6.3.tgz.sha256
-sudo npm install -g --ignore-scripts ./v2-opencode-web-login-module-2.6.3.tgz
+sha256sum --check v2-opencode-web-login-module-2.6.5.tgz.sha256
+sudo npm install -g --ignore-scripts ./v2-opencode-web-login-module-2.6.5.tgz
 opencode-web-login --help
 ```
 

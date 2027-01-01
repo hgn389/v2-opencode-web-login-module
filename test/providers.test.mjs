@@ -21,6 +21,42 @@ const fixture = () => {
   return { directory, context, file: join(context.directory, 'opencode.jsonc'), close: () => rmSync(directory, { recursive: true, force: true }) };
 };
 
+test('v2 input capabilities round-trip without dropping output, tools or reasoning settings', () => {
+  const f = fixture();
+  try {
+    writeFileSync(f.file, '{}\n');
+    const read = () => providerFileOperation(f.context, { action: 'read' });
+    const input = provider();
+    input.models[0].capabilities = { input: ['text', 'image', 'audio', 'video', 'pdf'], output: ['text', 'audio'] };
+    providerFileOperation(f.context, { action: 'save', revision: read().revision, provider: input });
+    assert.deepEqual(read().providers[0].models, input.models);
+    const original = parse(readFileSync(f.file, 'utf8'));
+    original.providers.acme.models.coder.capabilities.tools = true;
+    original.providers.acme.models.coder.capabilities.reasoning = { supported: true };
+    writeFileSync(f.file, JSON.stringify(original));
+    const exported = providerFileOperation(f.context, { action: 'export', includeSecrets: false }).backup.providers[0];
+    assert.deepEqual(exported.models, input.models);
+    providerFileOperation(f.context, { action: 'import', revision: read().revision, providers: [{ ...exported, id: 'copy' }] });
+    assert.deepEqual(read().providers.find(item => item.id === 'copy').models, input.models);
+    input.models[0].capabilities = { input: ['text'] };
+    providerFileOperation(f.context, { action: 'save', revision: read().revision, provider: input });
+    const saved = parse(readFileSync(f.file, 'utf8')).providers.acme.models.coder;
+    assert.deepEqual(saved.capabilities, { input: ['text'], output: ['text', 'audio'], tools: true, reasoning: { supported: true } });
+    assert.equal(saved.attachment, undefined);
+    assert.equal(saved.modalities, undefined);
+    providerFileOperation(f.context, { action: 'save', revision: read().revision, provider: { ...input, models: [{ id: 'coder', name: 'Renamed display' }] } });
+    assert.deepEqual(parse(readFileSync(f.file, 'utf8')).providers.acme.models.coder.capabilities, saved.capabilities);
+    input.models[0].capabilities = { input: ['image'], output: [] };
+    providerFileOperation(f.context, { action: 'save', revision: read().revision, provider: input });
+    assert.deepEqual(providerFileOperation(f.context, { action: 'export', includeSecrets: false }).backup.providers[0].models[0].capabilities, input.models[0].capabilities);
+    const before = readFileSync(f.file, 'utf8');
+    for (const capabilities of [null, { input: ['invalid'] }, { input: ['image', 'image'] }, { input: [] }, { input: 'image' }, { secret: ['text'] }]) {
+      assert.throws(() => providerFileOperation(f.context, { action: 'save', revision: read().revision, provider: { ...input, models: [{ id: 'coder', capabilities }] } }), /capabilities|types/);
+      assert.equal(readFileSync(f.file, 'utf8'), before);
+    }
+  } finally { f.close(); }
+});
+
 test('built-in visibility reads the authenticated bounded v2 catalog and returns only real identities', async () => {
   const calls = [];
   const providers = await builtinVisibilityProviders({ gateway: { backendHost: '127.0.0.1', backendPort: 4097 } }, {
